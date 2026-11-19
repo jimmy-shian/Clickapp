@@ -5,6 +5,7 @@ import { FloatingHUD } from './components/FloatingHUD';
 import { ClickCanvas } from './components/ClickCanvas';
 import { StepEditor } from './components/StepEditor';
 import { SplashAd } from './components/SplashAd';
+import { StudioAnnouncementOverlay } from './components/StudioAnnouncementOverlay';
 import {
   loadScriptSummaries,
   saveScript as persistScript,
@@ -1021,6 +1022,7 @@ function App() {
       style={{ backgroundColor: isHost ? '#0f1117' : 'transparent' }}
     >
       {showSplashAd && <SplashAd onFinish={() => setShowSplashAd(false)} appName="OmniClick Designer" />}
+      {isHost && <StudioAnnouncementOverlay appId="clickapp" blocked={showSplashAd} />}
 
       {/* Main Canvas - Only interactive if script is loaded */}
       {isScriptLoaded ? (
