@@ -5,7 +5,9 @@ import { FloatingHUD } from './components/FloatingHUD';
 import { ClickCanvas } from './components/ClickCanvas';
 import { StepEditor } from './components/StepEditor';
 import { SplashAd } from './components/SplashAd';
+import { HostBottomAdDock } from './components/HostBottomAdDock';
 import { StudioAnnouncementOverlay } from './components/StudioAnnouncementOverlay';
+import { hideNativeAdInSlot } from './src/lib/startup-ad';
 import {
   loadScriptSummaries,
   saveScript as persistScript,
@@ -26,7 +28,12 @@ import { useScriptRecorder } from './hooks/useScriptRecorder';
 import { useScriptFileIO } from './hooks/useScriptFileIO';
 
 function App() {
-  const [showSplashAd, setShowSplashAd] = useState(true);
+  // 懸浮層（AccessibilityService）絕不顯示任何廣告，避免干擾原生輔助觸控點擊
+  const [showSplashAd, setShowSplashAd] = useState(() => !isAndroidOverlay());
+  const [announcementOpen, setAnnouncementOpen] = useState(false);
+  const [isPageHidden, setIsPageHidden] = useState(() =>
+    typeof document !== 'undefined' ? document.hidden : false
+  );
   const [mode, setMode] = useState<AppMode>(AppMode.IDLE);
   const [script, setScript] = useState<ClickScript>(createNewScript);
 
@@ -107,9 +114,23 @@ function App() {
     };
   }, [refreshHostServiceState]);
 
+  // 追蹤 App 畫面是否退到背景（含進入懸浮模式）：背景期間立即隱藏底部持續性廣告
+  useEffect(() => {
+    if (!isHost || typeof document === 'undefined') return;
+    const onVisibility = () => {
+      const hidden = Boolean(document.hidden);
+      setIsPageHidden(hidden);
+      if (hidden) hideNativeAdInSlot();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [isHost]);
+
   // --- 懸浮模式切換（App 畫面 ⇄ 懸浮 HUD）---
   const handleEnterOverlayMode = useCallback(() => {
     setRuntimeHint(null);
+    // 切入懸浮模式前立即撤掉主畫面原生廣告，確保播放時不殘留或干擾輔助觸控
+    hideNativeAdInSlot();
     try {
       // 服務已啟用：切換成功（App 退到背景，懸浮 HUD 接管）
       if (android.enterOverlayMode()) return;
@@ -133,6 +154,8 @@ function App() {
 
   // --- Modular Hooks ---
   const {
+    isKeyboardOpen,
+    hudBottomPx,
     handleHudRectChange,
     handleEditorRectChange,
     syncOverlayForRecordingStart,
@@ -323,7 +346,25 @@ function App() {
       style={{ backgroundColor: isHost ? '#0f1117' : 'transparent' }}
     >
       {showSplashAd && <SplashAd onFinish={() => setShowSplashAd(false)} appName="OmniClick Designer" />}
-      {isHost && <StudioAnnouncementOverlay appId="clickapp" blocked={showSplashAd} />}
+      {isHost && (
+        <StudioAnnouncementOverlay
+          appId="clickapp"
+          blocked={showSplashAd}
+          onVisibilityChange={setAnnouncementOpen}
+        />
+      )}
+      {isHost && (
+        <HostBottomAdDock
+          blocked={
+            showSplashAd ||
+            announcementOpen ||
+            isPageHidden ||
+            isKeyboardOpen ||
+            Boolean(selectedStep && mode === AppMode.IDLE && isScriptLoaded)
+          }
+          hudBottom={hudBottomPx}
+        />
+      )}
 
       {/* Main Canvas - Only interactive if script is loaded */}
       {isScriptLoaded ? (

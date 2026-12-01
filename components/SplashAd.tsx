@@ -1,7 +1,7 @@
 import adResetConfig from '../ad-reset-config.json';
-import React, { useState, useEffect, useRef } from 'react';
-import { showNativeAdInSlot, hideNativeAdInSlot, updateNativeAdInSlot } from '../src/lib/startup-ad';
+import React, { useState, useEffect } from 'react';
 import { useSafeAreaInsets } from '../src/lib/safe-area';
+import { useNativeAdSlot } from '../hooks/useNativeAdSlot';
 import { AdSenseSlot } from './AdSenseSlot';
 import { ChevronsUp } from 'lucide-react';
 
@@ -12,9 +12,6 @@ interface SplashAdProps {
 
 /** 統一倒數長度（秒） */
 const AD_DURATION = 5;
-/** 後門略過：5 秒內累計 5 次點擊 */
-const BACKDOOR_WINDOW = 5000;
-const BACKDOOR_CLICKS = 5;
 
 /**
  * 開場廣告：長成 OmniClick 自己的畫面。
@@ -29,33 +26,19 @@ const BACKDOOR_CLICKS = 5;
  * - 廣告槽為固定高度，原生 AdMob 卡片依同一高度排版，兩者疊在一起仍是同一版面。
  */
 export const SplashAd: React.FC<SplashAdProps> = ({ onFinish, appName = 'OmniClick Designer' }) => {
-  if (typeof window !== 'undefined' && adResetConfig.token && localStorage.getItem('yesolve_ad_bypass_reset_token') !== adResetConfig.token) {
-    localStorage.setItem('yesolve_ad_bypass', 'false');
-    localStorage.setItem('yesolve_ad_bypass_reset_token', adResetConfig.token);
-  }
-  const isBypassed = typeof window !== 'undefined' && localStorage.getItem('yesolve_ad_bypass') === 'true';
-
   const [countdown, setCountdown] = useState(AD_DURATION);
-  const clickTimestampsRef = useRef<number[]>([]);
-  /** 廣告槽：原生平台上由 StartupAdPlugin 在這個位置放真正的 AdMob 原生進階廣告 */
-  const adSlotRef = useRef<HTMLDivElement | null>(null);
   /** 系統列安全區（上／下／左／右），避免內容被狀態列與導覽列壓到 */
   const { insets, ready: safeAreaReady } = useSafeAreaInsets();
 
-  // 原生平台：廣告槽位置由 StartupAdPlugin 放真正的 AdMob 原生進階廣告。
-  // 只在略過狀態變更時掛載／卸載，不隨父層重繪重新請求廣告。
-  // 需等 safe-area 量測完成再量槽位，否則 inset 晚到會讓槽位座標與畫面對不準。
-  useEffect(() => {
-    if (isBypassed || !safeAreaReady) return;
-    showNativeAdInSlot(adSlotRef.current);
-    return () => hideNativeAdInSlot();
-  }, [isBypassed, safeAreaReady]);
-
-  // 版面位移（旋轉、系統列變化）時只重新定位既有原生廣告卡片，不重新載入廣告
-  useEffect(() => {
-    if (isBypassed || !safeAreaReady) return;
-    updateNativeAdInSlot(adSlotRef.current);
-  }, [isBypassed, safeAreaReady, insets.top, insets.bottom, insets.left, insets.right]);
+  // 原生平台廣告槽生命週期、safe-area 位移重新定位與 5 秒 5 點後門略過
+  const { adSlotRef, isBypassed, handleBackdoorClick } = useNativeAdSlot({
+    active: safeAreaReady,
+    adUnitKey: 'splash',
+    settleFrames: 1,
+    repositionDeps: [insets.top, insets.bottom, insets.left, insets.right],
+    resetConfig: adResetConfig,
+    onBackdoorTrigger: onFinish,
+  });
 
   useEffect(() => {
     if (isBypassed) {
@@ -78,20 +61,6 @@ export const SplashAd: React.FC<SplashAdProps> = ({ onFinish, appName = 'OmniCli
   }, [onFinish, isBypassed]);
 
   if (isBypassed) return null;
-
-  // 後門略過：5 秒內累計 5 次點擊（HUD 標頭 / 畫布瞄準器）
-  const handleBackdoorClick = () => {
-    const now = Date.now();
-    clickTimestampsRef.current = clickTimestampsRef.current.filter((t) => now - t <= BACKDOOR_WINDOW);
-    clickTimestampsRef.current.push(now);
-
-    if (clickTimestampsRef.current.length >= BACKDOOR_CLICKS) {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('yesolve_ad_bypass', 'true');
-      }
-      onFinish();
-    }
-  };
 
   return (
     <div
