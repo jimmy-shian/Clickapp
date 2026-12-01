@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 
 import { ClickStep } from '../types';
 import { X, Copy, Clock, Repeat, MapPin, ArrowRight, Move, Play } from 'lucide-react';
@@ -6,6 +6,11 @@ import { SafeNumberInput } from './SafeNumberInput';
 import { formatTime, parseFormattedTime } from '../utils/format';
 import { blurOnEnter, handleInputFocus, handleInputBlur } from '../utils/input';
 import { useWindowDrag, getDragClientXY } from '../hooks/useWindowDrag';
+import {
+  useViewportSize,
+  clampWindowPosition,
+  ViewportSize,
+} from '../hooks/useResizableWindow';
 import { useTranslation } from '../utils/i18n';
 
 interface StepEditorProps {
@@ -51,10 +56,23 @@ export const StepEditor: React.FC<StepEditorProps> = ({
     const timer = setTimeout(() => setIsJustSwitched(false), 600);
     return () => clearTimeout(timer);
   }, [step.id]);
+  // 共用視窗邊界夾緊（hooks/useResizableWindow）
+  const clampPanelPos = useCallback((left: number, top: number, vp: ViewportSize) => {
+    const panelW = Math.min(256, vp.w - 20);
+    const panelH = Math.min(400, vp.h - 40);
+    const clamped = clampWindowPosition(left, top, panelW, panelH, 10, vp);
+    return { left: clamped.x, top: clamped.y };
+  }, []);
+
   // 追蹤可視區尺寸，讓面板寬高＋位置在直/橫旋轉時自動適應（否則橫向寬度會卡在直向畫面外）
-  const [viewport, setViewport] = useState(() => (typeof window !== 'undefined'
-    ? { w: window.innerWidth, h: window.innerHeight }
-    : { w: 400, h: 600 }));
+  const viewport = useViewportSize(useCallback((vp: ViewportSize) => {
+    setPanelPos(prev => {
+      if (!prev) return prev;
+      const next = clampPanelPos(prev.left, prev.top, vp);
+      if (next.left === prev.left && next.top === prev.top) return prev;
+      return next;
+    });
+  }, [clampPanelPos]));
 
   // 面板根節點＋上次回報 key（去重，避免打字重繪時高頻 IPC）
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -76,42 +94,10 @@ export const StepEditor: React.FC<StepEditorProps> = ({
     // 計算面板可用的最大寬度/高度，確保不超出畫面
     const panelW = Math.min(256, window.innerWidth - 40); // w-64 = 256px, 但不超過螢幕
     const panelH = Math.min(350, window.innerHeight - 40);
-    const maxLeft = Math.max(0, window.innerWidth - panelW);
-    const maxTop = Math.max(0, window.innerHeight - panelH);
-    const left = Math.min(maxLeft, Math.max(10, step.x + 20));
-    const top = Math.min(maxTop, Math.max(10, step.y));
-    setPanelPos({ left, top });
+    const clamped = clampWindowPosition(step.x + 20, step.y, panelW, panelH, 10);
+    setPanelPos({ left: clamped.x, top: clamped.y });
     // step 座標也納入依賴：同 id 拖點改座標時面板跟著合理落位（拖點中不搶位由 panelPos 已存在時略過？這裡保持簡單直接跟隨初始定位）
   }, [step.id]);
-
-  // 監聽直/橫旋轉與視窗縮放：更新 viewport（驅動面板寬高重算）＋把已存在的面板 clamp 回畫面內
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const onViewportChange = () => {
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      setViewport({ w, h });
-      setPanelPos(prev => {
-        if (!prev) return prev;
-        const panelW = Math.min(256, w - 20);
-        const panelH = Math.min(400, h - 40);
-        const maxLeft = Math.max(10, w - panelW - 10);
-        const maxTop = Math.max(10, h - panelH - 10);
-        const nx = Math.min(Math.max(10, prev.left), maxLeft);
-        const ny = Math.min(Math.max(10, prev.top), maxTop);
-        if (nx === prev.left && ny === prev.top) return prev;
-        return { left: nx, top: ny };
-      });
-    };
-    window.addEventListener('resize', onViewportChange);
-    window.addEventListener('orientationchange', onViewportChange);
-    window.visualViewport?.addEventListener('resize', onViewportChange);
-    return () => {
-      window.removeEventListener('resize', onViewportChange);
-      window.removeEventListener('orientationchange', onViewportChange);
-      window.visualViewport?.removeEventListener('resize', onViewportChange);
-    };
-  }, []);
 
   // 回報面板矩形給 App（鍵盤開啟時觸控層改用 HUD＋面板聯集）；
   // key 去重：打字等重繪不重送，只有位置/尺寸變化才回報；拖曳中略過避免重複計算
@@ -190,17 +176,11 @@ export const StepEditor: React.FC<StepEditorProps> = ({
     const { clientX, clientY } = getDragClientXY(e);
     const dx = clientX - dragStartRef.current.x;
     const dy = clientY - dragStartRef.current.y;
-    let left = dragStartRef.current.left + dx;
-    let top = dragStartRef.current.top + dy;
-    const vw = viewport.w;
-    const vh = viewport.h;
-    const panelW = Math.min(256, vw - 20);
-    const panelH = Math.min(400, vh - 40);
-    // 小螢幕時 max 可能小於 min，用 Math.max 保底避免 clamp 反轉把面板丟到負座標
-    const maxLeft = Math.max(10, vw - panelW - 10);
-    const maxTop = Math.max(10, vh - panelH - 10);
-    left = Math.min(Math.max(10, left), maxLeft);
-    top = Math.min(Math.max(10, top), maxTop);
+    const { left, top } = clampPanelPos(
+      dragStartRef.current.left + dx,
+      dragStartRef.current.top + dy,
+      viewport
+    );
 
     pendingPanelPosRef.current = { left, top };
     if (!panelDragRafRef.current) {

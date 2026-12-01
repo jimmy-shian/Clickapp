@@ -15,19 +15,24 @@ export function getCollapsedSize(mode: AppMode, hasSteps: boolean = true): { wid
   return { ...COLLAPSED_SIZE.idle };
 }
 
-/** 將座標限制在視窗內 */
+/** 將座標限制在視窗內（可選邊界留白 margin 與外部傳入 viewport 尺寸） */
 export function clampToViewport(
   x: number,
   y: number,
   width: number,
-  height: number
+  height: number,
+  margin: number = 0,
+  viewport?: { w: number; h: number }
 ): { x: number; y: number } {
-  if (typeof window === 'undefined') return { x, y };
-  const maxX = Math.max(0, window.innerWidth - width);
-  const maxY = Math.max(0, window.innerHeight - height);
+  if (!viewport && typeof window === 'undefined') return { x, y };
+  const vw = viewport ? viewport.w : window.innerWidth;
+  const vh = viewport ? viewport.h : window.innerHeight;
+  // 小螢幕時 max 可能小於 margin，用 Math.max 保底避免 clamp 反轉把視窗丟到負座標
+  const maxX = Math.max(margin, vw - width - margin);
+  const maxY = Math.max(margin, vh - height - margin);
   return {
-    x: Math.min(Math.max(0, x), maxX),
-    y: Math.min(Math.max(0, y), maxY),
+    x: Math.min(Math.max(margin, x), maxX),
+    y: Math.min(Math.max(margin, y), maxY),
   };
 }
 
