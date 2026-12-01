@@ -15,8 +15,6 @@ import androidx.activity.SystemBarStyle;
 
 import com.getcapacitor.BridgeActivity;
 
-import java.io.File;
-
 /**
  * App 畫面（桌機/手機 launcher 圖示開啟時唯一的可見介面）。
  *
@@ -148,36 +146,7 @@ public class MainActivity extends BridgeActivity {
          * 內容先寫入快取暫存檔再由 FileSaveActivity 讀取，避免大型腳本包超出 Intent 限制。 */
         @JavascriptInterface
         public void saveFile(String fileName, String content) {
-            try {
-                String tempPath = writeTempFile(fileName, content);
-                Intent intent = new Intent(MainActivity.this, FileSaveActivity.class);
-                if (fileName != null) intent.putExtra("fileName", fileName);
-                if (tempPath == null && content != null) {
-                    intent.putExtra("content", content); // 暫存檔寫入失敗才退回舊流程
-                } else if (tempPath != null) {
-                    intent.putExtra("tempPath", tempPath);
-                }
-                startActivity(intent);
-            } catch (Exception e) {
-                Log.e(TAG, "saveFile failed", e);
-            }
-        }
-
-        private String writeTempFile(String fileName, String content) {
-            if (content == null) return null;
-            try {
-                File cacheDir = new File(getCacheDir(), "saves");
-                if (!cacheDir.exists()) cacheDir.mkdirs();
-                File temp = File.createTempFile("omniclick_save_", ".json", cacheDir);
-                try (java.io.FileOutputStream out = new java.io.FileOutputStream(temp)) {
-                    out.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                    out.flush();
-                }
-                return temp.getAbsolutePath();
-            } catch (Exception e) {
-                Log.e(TAG, "writeTempFile failed", e);
-                return null;
-            }
+            TempFileSaver.saveFile(MainActivity.this, fileName, content, false);
         }
 
         /** 結束 App 畫面 */
