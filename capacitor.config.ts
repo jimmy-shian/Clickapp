@@ -10,6 +10,11 @@ const config: CapacitorConfig = {
     //   在 App 畫面新增/匯入的腳本，懸浮 HUD 立即看得到。
     hostname: 'appassets.androidplatform.net',
   },
+  plugins: {
+    SystemBars: {
+      style: 'DARK',
+    },
+  },
 };
 
 export default config;

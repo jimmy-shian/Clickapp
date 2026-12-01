@@ -4,5 +4,10 @@
 	"webDir": "dist",
 	"server": {
 		"hostname": "appassets.androidplatform.net"
+	},
+	"plugins": {
+		"SystemBars": {
+			"style": "DARK"
+		}
 	}
 }

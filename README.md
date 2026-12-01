@@ -373,7 +373,7 @@ npx cap open android
 
 ## 版本資訊
 
-- 目前版本：1.0.7（見 `package.json`）
+- 目前版本：1.1.1（見 `package.json`）
 - App ID：`com.yesolve.click`
 - 腳本儲存：瀏覽器 `localStorage`
 

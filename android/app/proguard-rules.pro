@@ -1,21 +1,42 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Preserve line numbers, annotations, and metadata for R8 mapping.txt & reflection
+-keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod,JavascriptInterface
+-renamesourcefileattribute SourceFile
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# WebView JavascriptInterface bridges (Capacitor MessageHandler + Clickapp HostBridge & JsBridge)
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class com.yesolve.click.MainActivity$HostBridge { *; }
+-keep class com.yesolve.click.OmniClickAccessibilityService$JsBridge { *; }
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Clickapp Android components & custom Capacitor plugins
+-keep class com.yesolve.click.MainActivity { *; }
+-keep class com.yesolve.click.OmniClickAccessibilityService { *; }
+-keep class com.yesolve.click.FilePickerActivity { *; }
+-keep class com.yesolve.click.FileSaveActivity { *; }
+-keep class com.yesolve.click.StartupAdPlugin { *; }
+-keep class com.yesolve.click.SafeAreaPlugin { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Capacitor core, annotations, plugins, and Cordova compatibility
+-keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
+-keep class * extends com.getcapacitor.Plugin { *; }
+-keep class com.getcapacitor.annotation.** { *; }
+-keep class com.getcapacitor.PluginMethod { *; }
+-keep class com.getcapacitor.MessageHandler { *; }
+-keep class com.getcapacitor.BridgeActivity { *; }
+-keep class com.capacitorjs.plugins.** { *; }
+-keep class org.apache.cordova.** { *; }
+
+# AndroidX WebKit (WebViewAssetLoader used by OmniClickAccessibilityService)
+-keep class androidx.webkit.** { *; }
+
+# Google Mobile Ads (AdMob)
+-keep class com.google.android.gms.ads.** { *; }
+-keep class com.google.ads.** { *; }
+
+# AndroidX Room / WorkManager / Startup (R8 fullMode reflection keep rules for AdMob & WorkManager)
+-keep class * extends androidx.room.RoomDatabase { <init>(); *; }
+-keep class androidx.room.** { *; }
+-keep class androidx.work.** { *; }
+-keep class * implements androidx.startup.Initializer { <init>(); *; }
+-keep @androidx.annotation.Keep class * { *; }

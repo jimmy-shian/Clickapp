@@ -81,7 +81,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: omniclick-1.0.7
+          name: omniclick-1.1.1
           path: android/app/build/outputs/apk/omniclick-*.apk
 
       - name: Create GitHub Release

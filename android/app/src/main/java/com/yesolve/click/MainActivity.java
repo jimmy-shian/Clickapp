@@ -2,12 +2,16 @@ package com.yesolve.click;
 
 import android.content.ComponentName;
 import android.content.Intent;
+import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.util.Log;
 import android.webkit.JavascriptInterface;
+
+import androidx.activity.EdgeToEdge;
+import androidx.activity.SystemBarStyle;
 
 import com.getcapacitor.BridgeActivity;
 
@@ -37,10 +41,18 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        setTheme(R.style.AppTheme_NoActionBar);
+        // 啟用回溯相容無邊框（Android 15+ 與舊版一致），搭配深色背景使用透明系統列與淺色圖示
+        EdgeToEdge.enable(
+                this,
+                SystemBarStyle.dark(Color.TRANSPARENT),
+                SystemBarStyle.dark(Color.TRANSPARENT)
+        );
         registerPlugin(StartupAdPlugin.class);
         // 系統列（狀態列／導覽列）安全區量測：edge-to-edge 下讓開場畫面避開上下導覽列
         registerPlugin(SafeAreaPlugin.class);
         super.onCreate(savedInstanceState);
+        getWindow().getDecorView().setBackgroundColor(Color.parseColor("#0f1117"));
     }
 
     /** Capacitor 於 load() 內建立 WebView 並 loadUrl；覆寫以便註冊 host 橋接後重載一次，確保注入生效 */
