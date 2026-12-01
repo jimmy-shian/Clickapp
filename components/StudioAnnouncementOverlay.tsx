@@ -1,109 +1,26 @@
 import React, { useEffect, useState } from 'react';
+import {
+  RICH_STYLE_CSS,
+  isAllowedUrl,
+  renderRichAnnouncementHtml,
+  renderRichTitleHtml,
+} from '../src/lib/shared/richTextSanitizer';
+import {
+  STUDIO_ANNOUNCEMENTS_URL,
+  fetchEligibleAnnouncement,
+  markDismissed,
+  type StudioAnnouncement,
+} from '../src/lib/shared/studioAnnouncements';
 
-export const STUDIO_ANNOUNCEMENTS_URL = 'https://home.yesolve-studio.workers.dev/announcements.json';
-
-export interface StudioAnnouncement {
-  id: string;
-  apps?: string[];
-  enabled?: boolean;
-  start_at?: string;
-  end_at?: string;
-  frequency?: 'once' | 'daily' | 'always' | string;
-  dismissible?: boolean;
-  tag?: string;
-  title?: string;
-  message?: string;
-  cta_text?: string;
-  cta_url?: string;
-}
-
-interface AnnouncementsPayload {
-  announcements?: StudioAnnouncement[];
-}
-
-const KEY_SEEN_IDS = 'yesolve_announcements_seen_ids';
-const KEY_DAILY_LAST = 'yesolve_announcements_daily_last';
-
-function localDateKey(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function parseJsonSafe<T>(raw: string | null, fallback: T): T {
-  if (!raw) return fallback;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
-
-function isAllowedUrl(raw?: string): boolean {
-  if (!raw) return false;
-  const trimmed = raw.trim().toLowerCase();
-  return trimmed.startsWith('https://') || trimmed.startsWith('http://');
-}
-
-function isEligible(appId: string, item: StudioAnnouncement): boolean {
-  if (!item || !item.id || item.enabled === false) return false;
-  if (!item.title?.trim() && !item.message?.trim()) return false;
-
-  const targets = Array.isArray(item.apps)
-    ? item.apps.map((a) => String(a).trim().toLowerCase())
-    : [];
-  if (targets.length > 0 && !targets.includes('all') && !targets.includes(appId.toLowerCase())) {
-    return false;
-  }
-
-  const nowMs = Date.now();
-  if (item.start_at?.trim()) {
-    const startMs = Date.parse(item.start_at.trim());
-    if (!Number.isFinite(startMs) || nowMs < startMs) return false;
-  }
-  if (item.end_at?.trim()) {
-    const endMs = Date.parse(item.end_at.trim());
-    if (!Number.isFinite(endMs) || nowMs > endMs) return false;
-  }
-
-  const freq = String(item.frequency || 'once').trim().toLowerCase();
-  if (freq === 'always') return true;
-  if (freq === 'daily') {
-    const dailyMap = parseJsonSafe<Record<string, string>>(localStorage.getItem(KEY_DAILY_LAST), {});
-    return dailyMap[item.id] !== localDateKey();
-  }
-  const seenIds = parseJsonSafe<string[]>(localStorage.getItem(KEY_SEEN_IDS), []);
-  return !seenIds.includes(item.id);
-}
-
-function markDismissed(item: StudioAnnouncement): void {
-  if (!item.id) return;
-  try {
-    const freq = String(item.frequency || 'once').trim().toLowerCase();
-    if (freq === 'always') return;
-    if (freq === 'daily') {
-      const dailyMap = parseJsonSafe<Record<string, string>>(localStorage.getItem(KEY_DAILY_LAST), {});
-      dailyMap[item.id] = localDateKey();
-      localStorage.setItem(KEY_DAILY_LAST, JSON.stringify(dailyMap));
-      return;
-    }
-    const seenIds = parseJsonSafe<string[]>(localStorage.getItem(KEY_SEEN_IDS), []);
-    if (!seenIds.includes(item.id)) {
-      seenIds.push(item.id);
-      localStorage.setItem(KEY_SEEN_IDS, JSON.stringify(seenIds));
-    }
-  } catch {
-    // ignore storage failures
-  }
-}
+export { STUDIO_ANNOUNCEMENTS_URL };
+export type { StudioAnnouncement };
 
 interface Props {
   appId: string;
   blocked: boolean;
   defaultTag?: string;
   okLabel?: string;
+  onVisibilityChange?: (visible: boolean) => void;
 }
 
 export const StudioAnnouncementOverlay: React.FC<Props> = ({
@@ -111,28 +28,28 @@ export const StudioAnnouncementOverlay: React.FC<Props> = ({
   blocked,
   defaultTag = '官方公告',
   okLabel = '我知道了',
+  onVisibilityChange,
 }) => {
   const [announcement, setAnnouncement] = useState<StudioAnnouncement | null>(null);
+  const isVisible = !blocked && Boolean(announcement);
+
+  useEffect(() => {
+    onVisibilityChange?.(isVisible);
+  }, [isVisible, onVisibilityChange]);
+
+  useEffect(() => () => onVisibilityChange?.(false), [onVisibilityChange]);
 
   useEffect(() => {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 6000);
-    fetch(STUDIO_ANNOUNCEMENTS_URL, {
-      method: 'GET',
-      headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
-      signal: controller.signal,
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((payload: AnnouncementsPayload | null) => {
-        const list = Array.isArray(payload?.announcements) ? payload.announcements : [];
-        const matched = list.find((item) => isEligible(appId, item)) || null;
-        setAnnouncement(matched);
+    fetchEligibleAnnouncement(appId, { signal: controller.signal })
+      .then((matched) => {
+        if (!controller.signal.aborted) {
+          setAnnouncement(matched);
+        }
       })
-      .catch(() => undefined)
-      .finally(() => window.clearTimeout(timer));
+      .catch(() => undefined);
 
     return () => {
-      window.clearTimeout(timer);
       controller.abort();
     };
   }, [appId]);
@@ -221,13 +138,16 @@ export const StudioAnnouncementOverlay: React.FC<Props> = ({
           boxShadow: '0 20px 48px rgba(0,0,0,0.5)',
         }}
       >
+        <style>{RICH_STYLE_CSS}</style>
         {announcement.title && (
-          <h2 style={{ margin: 0, fontSize: 21, fontWeight: 800, lineHeight: 1.35, color: '#ffffff' }}>
-            {announcement.title}
-          </h2>
+          <h2
+            style={{ margin: 0, fontSize: 21, fontWeight: 800, lineHeight: 1.35, color: '#ffffff' }}
+            dangerouslySetInnerHTML={{ __html: renderRichTitleHtml(announcement.title) }}
+          />
         )}
         {announcement.message && (
           <div
+            className="yesolve-ann-rich"
             style={{
               marginTop: 12,
               maxHeight: '42vh',
@@ -235,11 +155,9 @@ export const StudioAnnouncementOverlay: React.FC<Props> = ({
               fontSize: 15,
               lineHeight: 1.65,
               color: '#cbd5e1',
-              whiteSpace: 'pre-wrap',
             }}
-          >
-            {announcement.message}
-          </div>
+            dangerouslySetInnerHTML={{ __html: renderRichAnnouncementHtml(announcement.message) }}
+          />
         )}
         <div style={{ marginTop: 22, display: 'flex', flexDirection: 'column', gap: 10 }}>
           {hasCta && (
