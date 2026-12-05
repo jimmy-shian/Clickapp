@@ -14,6 +14,7 @@ import androidx.activity.EdgeToEdge;
 import androidx.activity.SystemBarStyle;
 
 import com.getcapacitor.BridgeActivity;
+import com.google.android.gms.ads.MobileAds;
 
 /**
  * App 畫面（桌機/手機 launcher 圖示開啟時唯一的可見介面）。
@@ -50,6 +51,7 @@ public class MainActivity extends BridgeActivity {
         // 系統列（狀態列／導覽列）安全區量測：edge-to-edge 下讓開場畫面避開上下導覽列
         registerPlugin(SafeAreaPlugin.class);
         super.onCreate(savedInstanceState);
+        new Thread(() -> MobileAds.initialize(getApplicationContext(), status -> {})).start();
         getWindow().getDecorView().setBackgroundColor(Color.parseColor("#0f1117"));
     }
 

@@ -24,6 +24,7 @@
 -keep class com.getcapacitor.PluginMethod { *; }
 -keep class com.getcapacitor.MessageHandler { *; }
 -keep class com.getcapacitor.BridgeActivity { *; }
+-keep class com.getcapacitor.** { *; }
 -keep class com.capacitorjs.plugins.** { *; }
 -keep class org.apache.cordova.** { *; }
 
